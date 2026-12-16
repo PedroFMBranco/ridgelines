@@ -61,7 +61,7 @@ function facts(p, blank) {
 }
 const opts = (p = terrain.place) => ({ ...Object.fromEntries(SLIDERS.map((id) => [id, +$(id).value])), style, km: p.km, title: $('title').value, subtitle: $('subtitle').value, facts: facts(p), tiles: terrain?.usesTiles })
 // Drawn at twice its size on screen: shrinking a larger picture makes false patterns in fine lines.
-function sharpen() { const c = $('poster'), w = Math.min(1600, Math.round(c.clientWidth * devicePixelRatio) * 2); if (w && c.width !== w) { c.width = w; c.height = w * 1.25 } }
+function sharpen() { const c = $('poster'), w = Math.min(2000, Math.round(c.clientWidth * devicePixelRatio) * 2); if (w && c.width !== w) { c.width = w; c.height = w * 1.25 } }
 const paint = (p = 1) => { sharpen(); if (terrain) drawPoster($('poster'), terrain, opts(), p) }
 let queued = false
 const repaint = () => { cancelAnimationFrame(anim); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const p = place(); area && !same(p) ? sheet(p) : paint() }) } }
@@ -116,7 +116,8 @@ function hash() {
   history.replaceState(null, '', '#' + [p.lat.toFixed(4), p.lon.toFixed(4), p.km.toFixed(1), Math.round(p.bearing), ...SLIDERS.map((id) => $(id).value), ...(Object.keys(e).length ? [encodeURIComponent(JSON.stringify(e))] : [])].join(','))
 }
 map.on('move', moved); map.on('moveend', () => { clearTimeout(timer); timer = setTimeout(load, 350) })
-new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(load, 350) }).observe($('stage'))
+// A new window size changes the frame's size on screen, so zoom to keep the same ground inside it.
+new ResizeObserver(() => { if (area && same({ ...place(), width: area.width })) map.jumpTo({ zoom: Math.log2(win() / (512 * area.width)) }); clearTimeout(timer); timer = setTimeout(load, 350) }).observe($('stage'))
 $('again').onclick = load; $('rotate').oninput = () => map.jumpTo({ bearing: +$('rotate').value })
 
 const fly = (k) => { own = false; const alt = k[3]; map.flyTo({ center: [k[1], k[2]], zoom: zoomFor(alt > 3000 ? 32 : 24, k[2]), duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1800 }) }
@@ -142,7 +143,7 @@ const here = () => { if (terrain) ownAt = [terrain.place.lon, terrain.place.lat]
 $('title').oninput = () => { own = true; here(); $('ghost').textContent = $('title').value; changed() }
 $('subtitle').oninput = () => { here(); changed() }
 // The shape decides which ground counts, so the highest point and the colours by altitude follow it.
-const edged = () => { $('window').dataset.edge = style.edge; if (terrain) { cut(terrain.place); tell() } }
+const edged = () => { $('window').dataset.edge = style.edge; map.triggerRepaint(); if (terrain) { cut(terrain.place); tell() } }
 $('window').dataset.edge = style.edge
 const look = lookControls({ edged, credit: () => creditFor(terrain?.usesTiles), get: () => style, set: (s) => (style = s), changed, fillBar }); tabs((id) => id === 'colour' && look.thumbs(terrain, opts))
 
@@ -154,9 +155,38 @@ $('svg').onclick = async () => { await fontsReady(style, $('title').value + $('s
 // The tab opens with the click, then gets the picture, so pop-up blockers leave it alone.
 $('tab').onclick = $('tab2').onclick = async () => { const w = window.open('', '_blank'); if (!w) return; w.document.title = 'Drawing the poster'; w.location = URL.createObjectURL(await picture(3200)) }
 
+// Main view: the map, or the poster with the map small in the panel. The map itself never moves or resizes, so the frame stays exact.
+const mini = $('mini').firstElementChild, wide = matchMedia('(min-width:1001px)')
+let posterFirst = false
+function tiny() { // copies the part of the map around the frame; only works while the map is drawing
+  if (!posterFirst) return
+  const c = map.getCanvas(), q = c.width / c.clientWidth, m = c.getBoundingClientRect(), f = $('frame').getBoundingClientRect(), w = $('window').getBoundingClientRect(), d = devicePixelRatio
+  $('mini').style.aspectRatio = m.width / m.height
+  const W = Math.round(mini.clientWidth * d), H = Math.round(mini.clientHeight * d); if (!W) return
+  if (mini.width !== W || mini.height !== H) { mini.width = W; mini.height = H }
+  const k = (f.height * 1.16) / H, sw = W * k, sh = H * k, sx = f.left - m.left + f.width / 2 - sw / 2, sy = f.top - m.top + f.height / 2 - sh / 2, g = mini.getContext('2d'), X = (x) => (x - m.left - sx) / k, Y = (y) => (y - m.top - sy) / k
+  g.fillStyle = '#0e0f11'; g.fillRect(0, 0, W, H); g.drawImage(c, sx * q, sy * q, sw * q, sh * q, 0, 0, W, H)
+  g.strokeStyle = '#fff'; g.lineWidth = 1.5 * d; g.setLineDash([]); g.strokeRect(X(f.left), Y(f.top), f.width / k, f.height / k)
+  const x = X(w.left), y = Y(w.top), a = w.width / k, b = w.height / k, h = (a * Math.sqrt(3)) / 4, cy = y + b / 2; g.lineWidth = d; g.setLineDash([4 * d, 3 * d]); g.beginPath()
+  if (style.edge === 'circle') g.arc(x + a / 2, cy, b / 2, 0, 7)
+  else if (style.edge === 'hexagon') { g.moveTo(x, cy); g.lineTo(x + a / 4, cy - h); g.lineTo(x + (3 * a) / 4, cy - h); g.lineTo(x + a, cy); g.lineTo(x + (3 * a) / 4, cy + h); g.lineTo(x + a / 4, cy + h); g.closePath() }
+  else g.rect(x, y, a, b)
+  g.stroke()
+}
+function mainView(poster) {
+  posterFirst = poster && wide.matches; document.body.classList.toggle('poster-first', posterFirst); $('mini').hidden = !posterFirst
+  if (posterFirst) $('easel').append($('sheet')); else $('top').append($('sheet'))
+  document.querySelector(`[name=main][value=${posterFirst ? 'poster' : 'map'}]`).checked = true
+  if (area && !same(place())) sheet(place()); else repaint()
+  map.triggerRepaint()
+}
+for (const r of document.getElementsByName('main')) r.onchange = () => mainView(r.value === 'poster')
+$('mini').onclick = () => { mainView(false); document.querySelector('[name=main][value=map]').focus() }
+map.on('render', tiny); wide.addEventListener('change', () => mainView(false)); addEventListener('resize', () => { if (posterFirst) { repaint(); map.triggerRepaint() } })
+
 const view = $('view'), full = $('full'); let zoomed = false
 function enlarge() { // fits the screen, or twice that when zoomed in
-  const d = Math.min(devicePixelRatio, 2), fit = Math.min(innerHeight - (innerWidth < 821 ? 90 : 24), (innerWidth - 16) * 1.25), h = zoomed ? fit * 2.2 : fit
+  const d = Math.min(devicePixelRatio, 2), fit = Math.min(innerHeight - (innerWidth < 1001 ? 90 : 24), (innerWidth - 16) * 1.25), h = zoomed ? fit * 2.2 : fit
   full.height = Math.round(h * d); full.width = Math.round(h * 0.8 * d); full.style.height = h + 'px'; full.style.width = h * 0.8 + 'px'; view.classList.toggle('in', zoomed); $('actual').textContent = zoomed ? 'Zoom out' : 'Zoom in'; drawPoster(full, terrain, opts())
 }
 function zoom(x = 0.5, y = 0.5) { zoomed = !zoomed; enlarge(); if (zoomed) view.scrollTo(view.scrollWidth * x - innerWidth / 2, view.scrollHeight * y - innerHeight / 2) }

@@ -12,12 +12,15 @@
   <div id="find"><input id="q" type="search" placeholder="Find a mountain" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Find a mountain"><ul id="hits" role="listbox" hidden></ul></div>
   <div id="info" role="status"><b id="span"></b><span id="state"></span></div>
   <div id="turn"><button id="left" aria-label="Turn the view left">&#8634;</button><button id="north"></button><button id="right" aria-label="Turn the view right">&#8635;</button></div>
+  <div id="easel"></div>
+  <div id="main-view" class="seg" role="radiogroup" aria-label="Main view"><label><input type="radio" name="main" value="map" checked><span class="cap">Map</span></label><label><input type="radio" name="main" value="poster"><span class="cap">Poster</span></label></div>
   <p id="legend">Tinted land: coarser terrain only</p>
   <button id="see" class="main">See the poster</button>
 </main>
 <aside id="panel" aria-label="Poster">
   <header id="top">
     <button id="close" type="button">Back to the map</button>
+    <button id="mini" type="button" aria-label="Show the map in the main view" title="Back to the map" hidden><canvas></canvas><span>Map</span></button>
     <div id="sheet"><canvas id="poster" width="1080" height="1350" role="img" aria-label="Poster preview"></canvas>
       <div id="load" role="status"><p id="doing">Loading the map</p><div id="bar"><i></i></div><button id="again" type="button" hidden>Try again</button></div>
       <div id="corner"><button id="enlarge" type="button" title="Enlarge" aria-label="Enlarge"><svg viewBox="0 0 20 20"><path d="M12 3h5v5M17 3l-6 6M8 17H3v-5M3 17l6-6"/></svg></button><button id="tab" type="button" title="Open in a new tab" aria-label="Open in a new tab"><svg viewBox="0 0 20 20"><path d="M8 4H4v12h12v-4M11 3h6v6M17 3l-8 8"/></svg></button></div></div>
