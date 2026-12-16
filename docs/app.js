@@ -158,6 +158,8 @@ $('tab').onclick = $('tab2').onclick = async () => { const w = window.open('', '
 // Main view: the map, or the poster with the map small in the panel. The map itself never moves or resizes, so the frame stays exact.
 const mini = $('mini').firstElementChild, wide = matchMedia('(min-width:1001px)')
 let posterFirst = false
+// ?view=poster opens on the poster: in the main area on a wide window, as its own screen on a phone.
+function keepView(poster) { const u = new URL(location.href); poster ? u.searchParams.set('view', 'poster') : u.searchParams.delete('view'); history.replaceState(null, '', u) }
 function tiny() { // copies the part of the map around the frame; only works while the map is drawing
   if (!posterFirst) return
   const c = map.getCanvas(), q = c.width / c.clientWidth, m = c.getBoundingClientRect(), f = $('frame').getBoundingClientRect(), w = $('window').getBoundingClientRect(), d = devicePixelRatio
@@ -180,8 +182,8 @@ function mainView(poster) {
   if (area && !same(place())) sheet(place()); else repaint()
   map.triggerRepaint()
 }
-for (const r of document.getElementsByName('main')) r.onchange = () => mainView(r.value === 'poster')
-$('mini').onclick = () => { mainView(false); document.querySelector('[name=main][value=map]').focus() }
+for (const r of document.getElementsByName('main')) r.onchange = () => { mainView(r.value === 'poster'); keepView(posterFirst) }
+$('mini').onclick = () => { mainView(false); keepView(false); document.querySelector('[name=main][value=map]').focus() }
 map.on('render', tiny); wide.addEventListener('change', () => mainView(false)); addEventListener('resize', () => { if (posterFirst) { repaint(); map.triggerRepaint() } })
 
 const view = $('view'), full = $('full'); let zoomed = false
@@ -195,5 +197,6 @@ full.onclick = (e) => { const r = full.getBoundingClientRect(); zoom((e.clientX 
 $('actual').onclick = () => zoom(); $('shut').onclick = () => $('big').close(); addEventListener('resize', () => $('big').open && enlarge())
 view.onclick = (e) => { if (e.target === view) $('big').close() }
 $('link').onclick = async () => { hash(); try { await navigator.clipboard.writeText(location.href); $('link').textContent = 'Copied' } catch { $('link').textContent = 'Copy it from the address bar' } setTimeout(() => ($('link').textContent = 'Copy link'), 2000) }
-$('see').onclick = () => { $('panel').classList.add('open'); show(); $('close').focus() }; $('close').onclick = () => { $('panel').classList.remove('open'); $('see').focus() }
+$('see').onclick = () => { $('panel').classList.add('open'); keepView(true); show(); $('close').focus() }; $('close').onclick = () => { $('panel').classList.remove('open'); keepView(false); $('see').focus() }
+if (new URLSearchParams(location.search).get('view') === 'poster') wide.matches ? mainView(true) : $('panel').classList.add('open')
 moved(); ready(false); busy('Loading the map'); drawPoster($('poster'), null, { ...opts(place()), title: '', subtitle: '', facts: '' }); fontsReady(style).then(repaint); window.app = { map, get terrain() { return terrain } }
