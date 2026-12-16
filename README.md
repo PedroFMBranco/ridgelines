@@ -2,7 +2,7 @@
 
 Turn any place on Earth into a line poster. Move the map until a mountain sits in the frame, and the page draws its real terrain.
 
-**[Open the app](https://pedrofmbranco.github.io/ridgelines/)**
+**[Open the app](https://ridgelines.coldlabs.app/)**
 
 ![Six posters: Mount Fuji, Madeira, the Matterhorn, Serra da Estrela, Mount Everest and Mount Kilimanjaro](images/posters.png)
 
