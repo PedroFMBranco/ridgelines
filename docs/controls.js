@@ -1,4 +1,4 @@
-import { FONTS, EDGES, LINE_FILLS, BACK_FILLS, FACTS, TEXTS, PRESETS, preset } from './style.js'
+import { places, FONTS, EDGES, LINE_FILLS, BACK_FILLS, FACTS, TEXTS, PRESETS, preset } from './style.js'
 import { drawPoster } from './poster.js'
 const $ = (id) => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) k in e ? (e[k] = props[k]) : e.setAttribute(k, props[k]); e.append(...kids); return e }
@@ -17,7 +17,7 @@ export function lookControls({ edged, credit, get, set, changed, fillBar }) {
 
   const cards = Object.keys(PRESETS).map((name) => {
     const c = el('canvas', { width: 160, height: 200 }), b = el('button', { type: 'button', onclick: () => { set(preset(name, get())); refresh(); changed() } }, c, name)
-    pressed.push(() => (b.ariaPressed = ['back', 'lines'].every((k) => [get()[k].fill, ...get()[k].stops].join() === PRESETS[name][k].join()))); $('presets').append(b)
+    pressed.push(() => (b.ariaPressed = ['back', 'lines'].every((k) => [get()[k].fill, ...get()[k].stops].join() === PRESETS[name][k].join() && (get()[k].fill === 'solid' || places(get()[k]).every((v, i, p) => Math.abs(v - i / (p.length - 1)) < 0.006))))); $('presets').append(b)
     return [name, c]
   })
   redraw.push(() => pressed.forEach((f) => f()))
@@ -28,24 +28,50 @@ export function lookControls({ edged, credit, get, set, changed, fillBar }) {
   for (const v in EDGES) $('edge').append(radio('edge', v, EDGES[v], () => { get().edge = v; edged(); shown = null; changed() }))
   redraw.push(() => ($('edge').querySelector(`[value=${get().edge}]`).checked = true))
 
-  // A colour, or two to five of them along a bar.
+  // A colour, or two to five of them along a bar. Drag a colour to move it, click it to change it, click the bar to add one.
+  const mix = (a, b, q) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - q) + parseInt(b.slice(i, i + 2), 16) * q).toString(16).padStart(2, '0')).join('')
+  const colourAt = (f, v) => { const p = places(f), i = p.findIndex((x) => x > v); return i < 0 ? f.stops.at(-1) : i === 0 ? f.stops[0] : mix(f.stops[i - 1], f.stops[i], (v - p[i - 1]) / (p[i] - p[i - 1] || 1)) }
   const fill = (box, key, fills, names, spare) => {
     const seg = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: box.dataset.name + ' colour' }), ramp = el('div', { className: 'ramp' })
-    for (const v in fills) seg.append(radio(key, v, fills[v], () => { const f = get()[key]; f.fill = v; if (v !== 'solid' && f.stops.length < 2) f.stops.push(spare); refresh(); changed() }))
+    let sel = 0
+    for (const v in fills) seg.append(radio(key, v, fills[v], () => { const f = get()[key]; f.fill = v; if (v !== 'solid' && f.stops.length < 2) { f.stops.push(spare); delete f.at } refresh(); changed() }))
+    const insert = (v) => { const f = get()[key], p = [...places(f)], c = colourAt(f, v), i = p.filter((x) => x <= v).length; f.stops.splice(i, 0, c); p.splice(i, 0, v); f.at = p; sel = i; refresh(); changed() }
     redraw.push(() => {
-      const f = get()[key], solid = f.fill === 'solid', stops = solid ? f.stops.slice(0, 1) : f.stops, ends = names[f.fill] ?? [], track = el('div', { className: 'track' })
-      seg.querySelector(`[value=${f.fill}]`).checked = true; ramp.classList.toggle('one', solid)
-      const bar = () => track.style.setProperty('--g', `linear-gradient(90deg,${f.stops.join(',')})`)
-      bar()
+      const f = get()[key], solid = f.fill === 'solid', stops = solid ? f.stops.slice(0, 1) : f.stops, ends = names[f.fill] ?? [], track = el('div', { className: 'track' }), knobs = []
+      seg.querySelector(`[value=${f.fill}]`).checked = true; ramp.classList.toggle('one', solid); sel = Math.min(sel, stops.length - 1)
+      const label = (i) => (solid ? 'Colour' : `Colour ${i + 1} of ${stops.length}`), spot = el('input', { type: 'number', min: 0, max: 100, ariaLabel: 'Position of the selected colour' })
+      const sync = () => { // after a colour moves or changes
+        const p = places(f)
+        track.style.setProperty('--g', `linear-gradient(90deg,${f.stops.map((c, i) => `${c} ${(p[i] * 100).toFixed(1)}%`).join(',')})`)
+        knobs.forEach((k, i) => { k.parentElement.style.setProperty('--at', p[i]); k.style.background = f.stops[i]; k.ariaValueNow = Math.round(p[i] * 100); k.parentElement.classList.toggle('sel', !solid && i === sel) })
+        if (document.activeElement !== spot) spot.value = Math.round((p[sel] ?? 0) * 100)
+        pressed.forEach((q) => q())
+      }
+      const move = (i, v) => { const p = [...places(f)]; p[i] = Math.max(p[i - 1] ?? 0, Math.min(p[i + 1] ?? 1, Math.round(v * 1000) / 1000)); // never past a neighbour
+        f.at = p; sync(); changed() }
       stops.forEach((c, i) => {
-        const label = solid ? 'Colour' : i === 0 ? ends[0] : i === stops.length - 1 ? ends[1] : 'Colour ' + (i + 1)
-        const s = el('span', { className: 'stop' }, el('input', { type: 'color', value: c, title: label, ariaLabel: `${box.dataset.name}: ${label}`, oninput: (e) => { f.stops[i] = e.target.value; bar(); pressed.forEach((q) => q()); changed() } }))
-        if (!solid && stops.length > 2) s.append(el('button', { type: 'button', className: 'x', ariaLabel: 'Remove ' + label, onclick: () => { f.stops.splice(i, 1); refresh(); changed() } }, icon('M5.500 5.500l9 9M14.500 5.500l-9 9')))
-        track.append(s)
+        const input = el('input', { type: 'color', value: c, tabIndex: -1, ariaLabel: `${box.dataset.name}: ${label(i)}`, oninput: (e) => { f.stops[i] = e.target.value; sync(); changed() } })
+        const k = el('span', { className: 'knob', tabIndex: 0, role: solid ? 'button' : 'slider', ariaLabel: `${box.dataset.name}: ${label(i)}`, ariaValueMin: 0, ariaValueMax: 100, title: solid ? 'Change the colour' : 'Drag to move, click to change the colour' })
+        const pick = () => input.click()
+        let from = null
+        k.onpointerdown = (e) => { if (e.button) return; sel = i; sync(); from = e.clientX; k.moved = false; if (!solid) k.setPointerCapture(e.pointerId) }
+        k.onpointermove = (e) => { if (from === null || solid) return; if (!k.moved && Math.abs(e.clientX - from) < 4) return; k.moved = true; const r = track.getBoundingClientRect(); move(i, (e.clientX - r.left - 17) / (r.width - 34)) }
+        k.onpointerup = k.onpointercancel = () => (from = null)
+        k.onclick = () => { if (!k.moved) pick() }
+        k.onfocus = () => { sel = i; sync() }
+        k.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d && !solid) { e.preventDefault(); move(i, places(f)[i] + (d * (e.shiftKey ? 10 : 1)) / 100) } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick() } else if ((e.key === 'Delete' || e.key === 'Backspace') && !solid && stops.length > 2) { e.preventDefault(); drop(i) } }
+        const s = el('span', { className: 'stop' }, input, k)
+        if (!solid && stops.length > 2) s.append(el('button', { type: 'button', className: 'x', tabIndex: -1, ariaLabel: 'Remove ' + label(i), onclick: () => drop(i) }, icon('M5.500 5.500l9 9M14.500 5.500l-9 9')))
+        knobs.push(k); track.append(s)
       })
+      const drop = (i) => { const p = [...places(f)]; f.stops.splice(i, 1); p.splice(i, 1); f.at = p; sel = Math.max(0, i - 1); refresh(); changed() }
+      track.onclick = (e) => { if (e.target !== track || solid || stops.length > 4) return; const r = track.getBoundingClientRect(), v = (e.clientX - r.left - 17) / (r.width - 34); if (v >= 0 && v <= 1) insert(Math.round(v * 1000) / 1000) }
+      spot.oninput = () => { if (spot.value !== '' && +spot.value >= 0 && +spot.value <= 100) move(sel, +spot.value / 100) }; spot.onblur = () => (spot.value = Math.round(places(f)[sel] * 100)); spot.onfocus = () => spot.select()
       const edit = el('div', { className: 'edit' })
-      if (!solid) edit.append(el('button', { type: 'button', title: 'Swap direction', ariaLabel: 'Swap direction', onclick: () => { f.stops.reverse(); refresh(); changed() } }, icon('M3 7h13M12.5 3.5 16 7l-3.500 3.500M17 13H4M7.500 9.500 4 13l3.500 3.500')), el('button', { type: 'button', title: 'Add a colour', ariaLabel: 'Add a colour', disabled: stops.length > 4, onclick: () => { f.stops.push(f.stops.at(-1)); refresh(); changed() } }, icon('M10 4v12M4 10h12')))
-      ramp.replaceChildren(track, edit, ...(solid ? [] : [el('div', { className: 'ends' }, ...ends.map((e) => el('span', {}, e)))]))
+      if (!solid) edit.append(el('button', { type: 'button', title: 'Swap direction', ariaLabel: 'Swap direction', onclick: () => { const p = places(f).map((v) => Math.round((1 - v) * 1e4) / 1e4).reverse(); f.stops.reverse(); if (f.at) f.at = p; sel = stops.length - 1 - sel; refresh(); changed() } }, icon('M3 7h13M12.5 3.5 16 7l-3.500 3.500M17 13H4M7.500 9.500 4 13l3.500 3.500')),
+        el('button', { type: 'button', title: 'Add a colour', ariaLabel: 'Add a colour', disabled: stops.length > 4, onclick: () => { const p = [0, ...places(f), 1]; let b = 0; p.forEach((v, i) => { if (i && v - p[i - 1] > p[b + 1] - p[b]) b = i - 1 }); insert(Math.round((p[b] + p[b + 1]) * 500) / 1000) } }, icon('M10 4v12M4 10h12')))
+      ramp.replaceChildren(track, edit, ...(solid ? [] : [el('div', { className: 'ends' }, el('span', {}, ends[0]), el('label', { className: 'num' }, 'Position', spot, '%'), el('span', {}, ends[1]))]))
+      sync()
     })
     box.append(seg, ramp)
   }

@@ -10,7 +10,7 @@ Turn any place on Earth into a line poster. Move the map until a mountain sits i
 
 - **Frame a place.** The frame stays still and the map moves under it. Zoom to choose a width from 6 to 160 km, or search 634 mountains by name.
 - **Choose the view.** Rotation, tilt, number of lines, height and smoothing. The edges can be a square, a circle or a hexagon, and fade out.
-- **Style it.** Eight starting styles, your own colours or gradients, and lines coloured by altitude. Each text block has its own font, size and colour.
+- **Style it.** Eight starting styles, your own colours or gradients (drag a colour to place it), and lines coloured by altitude. Each text block has its own font, size and colour.
 - **Keep it.** Save a 3200 x 4000 PNG or an SVG, or copy a link that reopens the same poster.
 
 ![The app, with the map and frame on the left and the poster and its controls on the right](images/app.png)

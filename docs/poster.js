@@ -1,4 +1,4 @@
-import { FONTS } from './style.js'
+import { FONTS, places } from './style.js'
 // Drawn on a 2160 x 2700 sheet. The lines fill x 250-1910; the ground is 1560 deep when seen from straight above.
 export const AREA = { x0: 250, x1: 1910, y0: 620, y1: 2180 }
 const W = 2160, H = 2700, TOP = 170
@@ -79,19 +79,19 @@ const climb = (R, s, grow = 1) => [0, R.y, 0, R.y - Math.max(0.5, s.reach * grow
 
 export function drawPoster(canvas, t, o, p = 1) {
   const g = canvas.getContext('2d'), { back, lines } = o.style, L = layout(g, o)
-  const blend = (stops, [a, b, c, d], round) => { const q = round ? g.createRadialGradient(a, b, c, a, b, d) : g.createLinearGradient(a, b, c, d); stops.forEach((s, i) => q.addColorStop(i / (stops.length - 1), s)); return q }
+  const blend = (f, [a, b, c, d], round) => { const q = round ? g.createRadialGradient(a, b, c, a, b, d) : g.createLinearGradient(a, b, c, d); const at = places(f); f.stops.forEach((s, i) => q.addColorStop(at[i], s)); return q }
   const plain = (f) => f.fill === 'solid' || f.stops.length < 2
   g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); g.globalAlpha = 1; g.lineJoin = g.lineCap = 'round'
-  const sheet = plain(back) ? back.stops[0] : blend(back.stops, BACK[back.fill], back.fill === 'centre'); g.fillStyle = sheet; g.fillRect(0, 0, W, H)
+  const sheet = plain(back) ? back.stops[0] : blend(back, BACK[back.fill], back.fill === 'centre'); g.fillStyle = sheet; g.fillRect(0, 0, W, H)
   if (t) {
     // The lines get their own layer: each one clears what is behind it, then the whole layer fades at the sides.
     const layer = document.createElement('canvas'), page = g, strip = document.createElement('canvas'); strip.width = layer.width = canvas.width; strip.height = layer.height = canvas.height
     const s = shape(t, o, L.bottom); { const g = layer.getContext('2d'); g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); g.lineJoin = g.lineCap = 'round'; g.lineWidth = s.stroke
-    g.strokeStyle = plain(lines) ? lines.stops[0] : lines.fill === 'across' ? blend(lines.stops, across) : lines.fill === 'depth' ? blend(lines.stops, [0, s.y0, 0, s.y1]) : '#000'
+    g.strokeStyle = plain(lines) ? lines.stops[0] : lines.fill === 'across' ? blend(lines, across) : lines.fill === 'depth' ? blend(lines, [0, s.y0, 0, s.y1]) : '#000'
     for (let i = 0; i < s.rows.length; i++) {
       const k = Math.max(0, Math.min(1, (p * (o.lines + 26) - i) / 26)); if (!k) break
       const path = new Path2D(), grow = 1 - (1 - k) ** 3; trace(s.rows[i], s.nx, o.smooth, (x, y) => path.moveTo(x, y), (x, y) => path.lineTo(x, y), (a, b, x, y) => path.quadraticCurveTo(a, b, x, y), grow)
-      if (!plain(lines) && lines.fill === 'altitude') g.strokeStyle = blend(lines.stops, climb(s.rows[i], s, grow))
+      if (!plain(lines) && lines.fill === 'altitude') g.strokeStyle = blend(lines, climb(s.rows[i], s, grow))
       g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; g.fill(path); g.globalCompositeOperation = 'source-over'
       g.globalAlpha = Math.min(1, k * 4) * s.rows[i].seen
       const R = s.rows[i]
@@ -114,11 +114,11 @@ export function drawPoster(canvas, t, o, p = 1) {
 const data = async (url) => { const b = new Uint8Array(await (await fetch(url)).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return 'data:font/woff2;base64,' + btoa(s) }
 export async function posterSvg(t, o) {
   const { back, lines } = o.style, L = layout(document.createElement('canvas').getContext('2d'), o), s = shape(t, o, L.bottom), n = (v) => +v.toFixed(1), x = (v) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
-  const stops = (c) => c.map((v, i) => `<stop offset="${+(i / (c.length - 1)).toFixed(3)}" stop-color="${v}"/>`).join(''), linear = (id, [a, b, c, d], inner) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(a)}" y1="${n(b)}" x2="${n(c)}" y2="${n(d)}"${inner}`
+  const stops = (f) => f.stops.map((v, i) => `<stop offset="${+places(f)[i].toFixed(3)}" stop-color="${v}"/>`).join(''), linear = (id, [a, b, c, d], inner) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(a)}" y1="${n(b)}" x2="${n(c)}" y2="${n(d)}"${inner}`
   const plain = (f) => f.fill === 'solid' || f.stops.length < 2, defs = [], flatB = plain(back), flatL = plain(lines), alt = !flatL && lines.fill === 'altitude'
-  if (!flatB) { const b = BACK[back.fill]; defs.push(back.fill === 'centre' ? `<radialGradient id="back" gradientUnits="userSpaceOnUse" cx="${b[0]}" cy="${b[1]}" r="${b[3]}">${stops(back.stops)}</radialGradient>` : linear('back', b, `>${stops(back.stops)}</linearGradient>`)) }
-  if (alt) { defs.push(`<linearGradient id="altitude">${stops(lines.stops)}</linearGradient>`); s.rows.forEach((R, i) => defs.push(linear('a' + i, climb(R, s), ' href="#altitude" xlink:href="#altitude"/>'))) }
-  else if (!flatL) defs.push(linear('ink', lines.fill === 'across' ? across : [0, s.y0, 0, s.y1], `>${stops(lines.stops)}</linearGradient>`))
+  if (!flatB) { const b = BACK[back.fill]; defs.push(back.fill === 'centre' ? `<radialGradient id="back" gradientUnits="userSpaceOnUse" cx="${b[0]}" cy="${b[1]}" r="${b[3]}">${stops(back)}</radialGradient>` : linear('back', b, `>${stops(back)}</linearGradient>`)) }
+  if (alt) { defs.push(`<linearGradient id="altitude">${stops(lines)}</linearGradient>`); s.rows.forEach((R, i) => defs.push(linear('a' + i, climb(R, s), ' href="#altitude" xlink:href="#altitude"/>'))) }
+  else if (!flatL) defs.push(linear('ink', lines.fill === 'across' ? across : [0, s.y0, 0, s.y1], `>${stops(lines)}</linearGradient>`))
   const square = o.style.edge === 'square'
   if (o.fade && square) defs.push(linear('sides', across, `>${fadeStops(fadeOf(o.fade)).map(([u, a]) => `<stop offset="${+u.toFixed(4)}" stop-color="#fff" stop-opacity="${+a.toFixed(3)}"/>`).join('')}</linearGradient>`), `<mask id="edges" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#sides)"/></mask>`)
   const faces = []
