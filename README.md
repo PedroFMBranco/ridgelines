@@ -54,3 +54,7 @@ The code is [MIT](LICENSE). If you share a poster, keep its credit line or put t
 | Fonts | Oswald, Bebas Neue, Playfair Display, Cormorant Garamond, Space Mono, Caveat, in `docs/fonts` | [OFL 1.1](https://openfontlicense.org/) |
 
 The live page counts visits with Cloudflare Web Analytics, which uses no cookies.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
