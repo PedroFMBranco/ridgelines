@@ -28,50 +28,51 @@ export function lookControls({ edged, credit, get, set, changed, fillBar }) {
   for (const v in EDGES) $('edge').append(radio('edge', v, EDGES[v], () => { get().edge = v; edged(); shown = null; changed() }))
   redraw.push(() => ($('edge').querySelector(`[value=${get().edge}]`).checked = true))
 
-  // A colour, or two to five of them along a bar. Drag a colour to move it, click it to change it, click the bar to add one.
+  // One colour, or a gradient: a bar with a pin per colour, and a row per colour with its swatch, position and remove button.
   const mix = (a, b, q) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - q) + parseInt(b.slice(i, i + 2), 16) * q).toString(16).padStart(2, '0')).join('')
-  const colourAt = (f, v) => { const p = places(f), i = p.findIndex((x) => x > v); return i < 0 ? f.stops.at(-1) : i === 0 ? f.stops[0] : mix(f.stops[i - 1], f.stops[i], (v - p[i - 1]) / (p[i] - p[i - 1] || 1)) }
   const fill = (box, key, fills, names, spare) => {
-    const seg = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: box.dataset.name + ' colour' }), ramp = el('div', { className: 'ramp' })
-    let sel = 0
+    const name = box.dataset.name, seg = el('div', { className: 'seg', role: 'radiogroup', ariaLabel: name + ' colour' }), ramp = el('div', { className: 'ramp' })
     for (const v in fills) seg.append(radio(key, v, fills[v], () => { const f = get()[key]; f.fill = v; if (v !== 'solid' && f.stops.length < 2) { f.stops.push(spare); delete f.at } refresh(); changed() }))
-    const insert = (v) => { const f = get()[key], p = [...places(f)], c = colourAt(f, v), i = p.filter((x) => x <= v).length; f.stops.splice(i, 0, c); p.splice(i, 0, v); f.at = p; sel = i; refresh(); changed() }
+    let fresh = null // the colour just added, so its row can be pointed out
     redraw.push(() => {
-      const f = get()[key], solid = f.fill === 'solid', stops = solid ? f.stops.slice(0, 1) : f.stops, ends = names[f.fill] ?? [], track = el('div', { className: 'track' }), knobs = []
-      seg.querySelector(`[value=${f.fill}]`).checked = true; ramp.classList.toggle('one', solid); sel = Math.min(sel, stops.length - 1)
-      const label = (i) => (solid ? 'Colour' : `Colour ${i + 1} of ${stops.length}`), spot = el('input', { type: 'number', min: 0, max: 100, ariaLabel: 'Position of the selected colour' })
-      const sync = () => { // after a colour moves or changes
-        const p = places(f)
-        track.style.setProperty('--g', `linear-gradient(90deg,${f.stops.map((c, i) => `${c} ${(p[i] * 100).toFixed(1)}%`).join(',')})`)
-        knobs.forEach((k, i) => { k.parentElement.style.setProperty('--at', p[i]); k.style.background = f.stops[i]; k.ariaValueNow = Math.round(p[i] * 100); k.parentElement.classList.toggle('sel', !solid && i === sel) })
-        if (document.activeElement !== spot) spot.value = Math.round((p[sel] ?? 0) * 100)
-        pressed.forEach((q) => q())
+      const f = get()[key], solid = f.fill === 'solid'
+      seg.querySelector(`[value=${f.fill}]`).checked = true
+      if (solid) return ramp.replaceChildren(el('div', { className: 'row' }, el('label', { htmlFor: key + '-one' }, 'Colour'), el('input', { id: key + '-one', type: 'color', value: f.stops[0], oninput: (e) => { f.stops[0] = e.target.value; pressed.forEach((q) => q()); changed() } })))
+
+      const at = places(f), items = f.stops.map((c, i) => ({ c, p: at[i] })), bar = el('div', { className: 'bar', title: 'Click to add a colour here' }), rows = el('div', { className: 'stops' }), even = el('button', { type: 'button', className: 'reset', onclick: () => { delete f.at; refresh(); changed() } }, 'Space evenly')
+      // Rows keep their order while a colour moves past another one. They are sorted when it is let go.
+      const store = () => { const s = [...items].sort((a, b) => a.p - b.p); f.stops = s.map((x) => x.c); f.at = s.map((x) => x.p); bar.style.setProperty('--g', `linear-gradient(90deg,${s.map((x) => `${x.c} ${(x.p * 100).toFixed(1)}%`).join(',')})`) }
+      const show = (x) => { x.pin.style.setProperty('--at', x.p); x.pin.style.background = x.row.style.color = x.swatch.value = x.c; x.slide.value = x.p * 100; fillBar(x.slide); if (document.activeElement !== x.num) x.num.value = Math.round(x.p * 100) }
+      const move = (x, v) => { x.p = Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000; show(x); store(); even.hidden = false; pressed.forEach((q) => q()); changed() }
+      const settle = () => {
+        if (!items.some((x, i) => i && x.p < items[i - 1].p)) return
+        const on = document.activeElement, x = items.find((y) => y.row.contains(on)), n = [...items].sort((a, b) => a.p - b.p).indexOf(x)
+        store(); refresh(); if (n >= 0) ramp.querySelectorAll('.stop')[n].querySelector(`[type=${on.type}]`)?.focus()
       }
-      const move = (i, v) => { const p = [...places(f)]; p[i] = Math.max(p[i - 1] ?? 0, Math.min(p[i + 1] ?? 1, Math.round(v * 1000) / 1000)); // never past a neighbour
-        f.at = p; sync(); changed() }
-      stops.forEach((c, i) => {
-        const input = el('input', { type: 'color', value: c, tabIndex: -1, ariaLabel: `${box.dataset.name}: ${label(i)}`, oninput: (e) => { f.stops[i] = e.target.value; sync(); changed() } })
-        const k = el('span', { className: 'knob', tabIndex: 0, role: solid ? 'button' : 'slider', ariaLabel: `${box.dataset.name}: ${label(i)}`, ariaValueMin: 0, ariaValueMax: 100, title: solid ? 'Change the colour' : 'Drag to move, click to change the colour' })
-        const pick = () => input.click()
-        let from = null
-        k.onpointerdown = (e) => { if (e.button) return; sel = i; sync(); from = e.clientX; k.moved = false; if (!solid) k.setPointerCapture(e.pointerId) }
-        k.onpointermove = (e) => { if (from === null || solid) return; if (!k.moved && Math.abs(e.clientX - from) < 4) return; k.moved = true; const r = track.getBoundingClientRect(); move(i, (e.clientX - r.left - 17) / (r.width - 34)) }
-        k.onpointerup = k.onpointercancel = () => (from = null)
-        k.onclick = () => { if (!k.moved) pick() }
-        k.onfocus = () => { sel = i; sync() }
-        k.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d && !solid) { e.preventDefault(); move(i, places(f)[i] + (d * (e.shiftKey ? 10 : 1)) / 100) } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick() } else if ((e.key === 'Delete' || e.key === 'Backspace') && !solid && stops.length > 2) { e.preventDefault(); drop(i) } }
-        const s = el('span', { className: 'stop' }, input, k)
-        if (!solid && stops.length > 2) s.append(el('button', { type: 'button', className: 'x', tabIndex: -1, ariaLabel: 'Remove ' + label(i), onclick: () => drop(i) }, icon('M5.500 5.500l9 9M14.500 5.500l-9 9')))
-        knobs.push(k); track.append(s)
+      const add = (v) => { if (items.length > 4) return; const s = [...items].sort((a, b) => a.p - b.p), n = s.findIndex((x) => x.p > v), c = n < 0 ? s.at(-1).c : n === 0 ? s[0].c : mix(s[n - 1].c, s[n].c, (v - s[n - 1].p) / (s[n].p - s[n - 1].p || 1)); fresh = { c, p: Math.round(v * 1000) / 1000 }; s.push(fresh); s.sort((a, b) => a.p - b.p); f.stops = s.map((x) => x.c); f.at = s.map((x) => x.p); refresh(); changed() }
+      items.forEach((x, i) => {
+        const label = `${name}, colour ${i + 1}`
+        x.swatch = el('input', { type: 'color', ariaLabel: label, title: 'Change the colour', oninput: () => { x.c = x.swatch.value; show(x); store(); pressed.forEach((q) => q()); changed() } })
+        x.slide = el('input', { type: 'range', min: 0, max: 100, step: 1, ariaLabel: label + ', position', oninput: () => move(x, x.slide.value / 100), onchange: settle })
+        x.num = el('input', { type: 'number', min: 0, max: 100, ariaLabel: label + ', exact position', oninput: () => { if (x.num.value !== '' && +x.num.value >= 0 && +x.num.value <= 100) move(x, x.num.value / 100) }, onfocus: () => x.num.select(), onblur: () => { x.num.value = Math.round(x.p * 100); settle() } })
+        x.row = el('div', { className: 'stop' }, x.swatch, x.slide, el('span', { className: 'num' }, x.num, '%'), el('button', { type: 'button', className: 'x', title: items.length > 2 ? 'Remove' : 'A gradient needs two colours', ariaLabel: 'Remove ' + label, disabled: items.length < 3, onclick: () => { items.splice(items.indexOf(x), 1); store(); refresh(); changed() } }, icon('M5.500 5.500l9 9M14.500 5.500l-9 9')))
+        x.pin = el('i', { className: 'pin' })
+        const lit = (on) => { x.row.classList.toggle('lit', on); x.pin.classList.toggle('lit', on) }
+        x.row.onpointerenter = x.pin.onpointerenter = () => lit(true); x.row.onpointerleave = x.pin.onpointerleave = () => lit(false); x.row.onfocusin = () => lit(true); x.row.onfocusout = () => lit(false)
+        x.pin.onpointerdown = (e) => { if (e.button) return; e.preventDefault(); x.held = true; lit(true); try { x.pin.setPointerCapture(e.pointerId) } catch {} }
+        x.pin.onpointermove = (e) => { if (!x.held) return; const r = bar.getBoundingClientRect(); move(x, (e.clientX - r.left) / r.width) }
+        x.pin.onpointerup = x.pin.onpointercancel = () => { if (x.held) { x.held = false; lit(false); settle() } }
+        if (fresh && fresh.p === x.p && fresh.c === x.c) { x.row.classList.add('new'); fresh = null }
+        show(x); bar.append(x.pin); rows.append(x.row)
       })
-      const drop = (i) => { const p = [...places(f)]; f.stops.splice(i, 1); p.splice(i, 1); f.at = p; sel = Math.max(0, i - 1); refresh(); changed() }
-      track.onclick = (e) => { if (e.target !== track || solid || stops.length > 4) return; const r = track.getBoundingClientRect(), v = (e.clientX - r.left - 17) / (r.width - 34); if (v >= 0 && v <= 1) insert(Math.round(v * 1000) / 1000) }
-      spot.oninput = () => { if (spot.value !== '' && +spot.value >= 0 && +spot.value <= 100) move(sel, +spot.value / 100) }; spot.onblur = () => (spot.value = Math.round(places(f)[sel] * 100)); spot.onfocus = () => spot.select()
-      const edit = el('div', { className: 'edit' })
-      if (!solid) edit.append(el('button', { type: 'button', title: 'Swap direction', ariaLabel: 'Swap direction', onclick: () => { const p = places(f).map((v) => Math.round((1 - v) * 1e4) / 1e4).reverse(); f.stops.reverse(); if (f.at) f.at = p; sel = stops.length - 1 - sel; refresh(); changed() } }, icon('M3 7h13M12.5 3.5 16 7l-3.500 3.500M17 13H4M7.500 9.500 4 13l3.500 3.500')),
-        el('button', { type: 'button', title: 'Add a colour', ariaLabel: 'Add a colour', disabled: stops.length > 4, onclick: () => { const p = [0, ...places(f), 1]; let b = 0; p.forEach((v, i) => { if (i && v - p[i - 1] > p[b + 1] - p[b]) b = i - 1 }); insert(Math.round((p[b] + p[b + 1]) * 500) / 1000) } }, icon('M10 4v12M4 10h12')))
-      ramp.replaceChildren(track, edit, ...(solid ? [] : [el('div', { className: 'ends' }, el('span', {}, ends[0]), el('label', { className: 'num' }, 'Position', spot, '%'), el('span', {}, ends[1]))]))
-      sync()
+      bar.onclick = (e) => { if (e.target !== bar) return; const r = bar.getBoundingClientRect(); add((e.clientX - r.left) / r.width) }
+      store(); if (at.every((v, i) => Math.abs(v - i / (at.length - 1)) < 0.006)) delete f.at
+      const [a, b] = names[f.fill]
+      ramp.replaceChildren(bar, el('div', { className: 'ends' }, el('span', {}, a), el('span', {}, b)), rows, el('div', { className: 'acts' },
+        el('button', { type: 'button', className: 'reset', disabled: items.length > 4, onclick: () => { const p = [0, ...items.map((x) => x.p), 1]; let g = 0; p.forEach((v, i) => { if (i && v - p[i - 1] > p[g + 1] - p[g] + 1e-6) g = i - 1 }); add((p[g] + p[g + 1]) / 2) } }, 'Add colour'),
+        el('button', { type: 'button', className: 'reset', onclick: () => { for (const x of items) x.p = Math.round((1 - x.p) * 1e4) / 1e4; items.reverse(); store(); refresh(); changed() } }, 'Reverse'),
+        even))
+      even.hidden = !f.at
     })
     box.append(seg, ramp)
   }
