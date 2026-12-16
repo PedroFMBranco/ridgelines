@@ -13,6 +13,7 @@ for (const f of FONTS) if (f.file) { f.stack = `"${f.name}",sans-serif`
 
 export const LINE_FILLS = { solid: 'Solid', depth: 'Depth', across: 'Across', altitude: 'Altitude' }
 export const BACK_FILLS = { solid: 'Solid', down: 'Down', diagonal: 'Diagonal', centre: 'Glow' }
+export const EDGES = { square: 'Square', circle: 'Circle', hexagon: 'Hexagon' }
 export const FACTS = { coords: 'Coordinates', top: 'Highest point', width: 'Width', looking: 'Direction', tilt: 'Tilt' }
 export const TEXTS = { title: ['Title', 30, 220, 74], subtitle: ['Subtitle', 18, 120, 42], facts: ['Details', 16, 90, 33], credit: ['Credit', 18, 48, 23] }
 
@@ -26,13 +27,14 @@ export const PRESETS = {
 export function preset(name, old) {
   const p = PRESETS[name], t = {}
   for (const k in TEXTS) t[k] = { font: old?.text[k].font ?? 0, size: old?.text[k].size ?? TEXTS[k][3], colour: k === 'title' ? p.ink : p.soft }
-  return { back: { fill: p.back[0], stops: p.back.slice(1) }, lines: { fill: p.lines[0], stops: p.lines.slice(1) }, show: old?.show ?? { title: true, subtitle: true, coords: true, top: false, width: true, looking: true, tilt: false, credit: true }, text: t }
+  return { edge: old?.edge ?? 'square', back: { fill: p.back[0], stops: p.back.slice(1) }, lines: { fill: p.lines[0], stops: p.lines.slice(1) }, show: old?.show ?? { title: true, subtitle: true, coords: true, top: false, width: true, looking: true, tilt: false, credit: true }, text: t }
 }
 /** A style from outside, with anything unexpected replaced by the default. */
 export function clean(s) {
   const d = preset('Black'), hex = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c), num = (v, a, b, e) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : e)
   if (!s || typeof s !== 'object') return d
   for (const [k, fills] of [['back', BACK_FILLS], ['lines', LINE_FILLS]]) { const stops = Array.isArray(s[k]?.stops) ? s[k].stops.filter(hex).slice(0, 5) : []; if (stops.length) d[k] = { fill: Object.hasOwn(fills, s[k].fill) ? s[k].fill : 'solid', stops } }
+  if (Object.hasOwn(EDGES, s.edge)) d.edge = s.edge
   for (const k in d.show) if (typeof s.show?.[k] === 'boolean') d.show[k] = s.show[k]
   for (const k in TEXTS) { const t = s.text?.[k]; if (t) d.text[k] = { font: FONTS[t.font] ? t.font : 0, size: num(t.size, TEXTS[k][1], TEXTS[k][2], TEXTS[k][3]), colour: hex(t.colour) ? t.colour : d.text[k].colour } }
   return d

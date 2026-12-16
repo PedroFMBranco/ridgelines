@@ -1,4 +1,4 @@
-import { FONTS, LINE_FILLS, BACK_FILLS, FACTS, TEXTS, PRESETS, preset } from './style.js'
+import { FONTS, EDGES, LINE_FILLS, BACK_FILLS, FACTS, TEXTS, PRESETS, preset } from './style.js'
 import { drawPoster } from './poster.js'
 const $ = (id) => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) k in e ? (e[k] = props[k]) : e.setAttribute(k, props[k]); e.append(...kids); return e }
@@ -12,7 +12,7 @@ export function tabs(opened) {
 }
 
 /** The colour and text controls. `get` returns the style, `set` replaces it, `changed` redraws the poster. */
-export function lookControls({ credit, get, set, changed, fillBar }) {
+export function lookControls({ edged, credit, get, set, changed, fillBar }) {
   const redraw = [], refresh = () => redraw.forEach((f) => f()), pressed = []
 
   const cards = Object.keys(PRESETS).map((name) => {
@@ -23,7 +23,10 @@ export function lookControls({ credit, get, set, changed, fillBar }) {
   redraw.push(() => pressed.forEach((f) => f()))
   // The thumbnails show the place in the frame, with fewer lines so they read at this size.
   let shown = null
-  const thumbs = (t, opts) => { if (!t || $('colour').hidden || t.z === shown) return; shown = t.z; const o = opts(); for (const [name, c] of cards) { const style = preset(name); for (const k in style.show) style.show[k] = false; drawPoster(c, t, { ...o, style, lines: 20, smooth: 40, fade: 0, facts: '' }) } }
+  const thumbs = (t, opts) => { if (!t || $('colour').hidden || t.z === shown) return; shown = t.z; const o = opts(); for (const [name, c] of cards) { const style = preset(name); style.edge = get().edge; for (const k in style.show) style.show[k] = false; drawPoster(c, t, { ...o, style, lines: 20, smooth: 40, fade: 0, facts: '' }) } }
+
+  for (const v in EDGES) $('edge').append(radio('edge', v, EDGES[v], () => { get().edge = v; edged(); shown = null; changed() }))
+  redraw.push(() => ($('edge').querySelector(`[value=${get().edge}]`).checked = true))
 
   // A colour, or two to five of them along a bar.
   const fill = (box, key, fills, names, spare) => {

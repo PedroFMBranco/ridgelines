@@ -1,6 +1,6 @@
 import * as maplibre from './vendor/maplibre-gl.mjs'
 import { readArea, turned, metresPerMerc, TILES } from './terrain.js'
-import { drawPoster, posterSvg, creditFor, AREA } from './poster.js'
+import { drawPoster, posterSvg, creditFor, within, AREA } from './poster.js'
 import { clean, fontsReady } from './style.js'
 import { lookControls, tabs } from './controls.js'
 const $ = (id) => document.getElementById(id), maplibregl = maplibre.default?.Map ? maplibre.default : maplibre
@@ -83,7 +83,7 @@ function moved() {
   if (same(p)) { if (p.bearing !== terrain.place.bearing) { cut(p); repaint() } }
   else if (!job) { ready(false); busy('Waiting for the map to stop') }
 }
-function cut(p) { terrain = Object.assign(turned(area, p.bearing, RATIO), { place: { ...p, lon: area.lon, lat: area.lat } }) }
+function cut(p) { terrain = Object.assign(turned(area, p.bearing, RATIO, style.edge === 'square' ? undefined : (u, v) => within(style.edge, u, v) > 0), { place: { ...p, lon: area.lon, lat: area.lat } }) }
 function tell() { const f = Math.round(terrain.filled * 100), flat = terrain.max - terrain.min < 1; say(flat ? 'Nothing but water or flat ground here' : f > 98 ? 'Coarser terrain here' : f > 2 ? `${f}% filled with coarser terrain` : '15 m terrain', flat) }
 async function load() {
   const p = place()
@@ -135,7 +135,10 @@ $('reset-shape').onclick = () => { for (const id of SLIDERS.slice(1)) $(id).valu
 const here = () => { if (terrain) ownAt = [terrain.place.lon, terrain.place.lat] }
 $('title').oninput = () => { own = true; here(); $('ghost').textContent = $('title').value; changed() }
 $('subtitle').oninput = () => { here(); changed() }
-const look = lookControls({ credit: () => creditFor(terrain?.usesTiles), get: () => style, set: (s) => (style = s), changed, fillBar }); tabs((id) => id === 'colour' && look.thumbs(terrain, opts))
+// The shape decides which ground counts, so the highest point and the colours by altitude follow it.
+const edged = () => { $('window').dataset.edge = style.edge; if (terrain) { cut(terrain.place); tell() } }
+$('window').dataset.edge = style.edge
+const look = lookControls({ edged, credit: () => creditFor(terrain?.usesTiles), get: () => style, set: (s) => (style = s), changed, fillBar }); tabs((id) => id === 'colour' && look.thumbs(terrain, opts))
 
 const file = (ext) => `ridgeline-${plain($('title').value.trim() || 'poster').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.${ext}`
 const keep = (blob, ext) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file(ext); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }

@@ -149,14 +149,15 @@ export async function readPlace(o) {
 const N = 660, REACH = Math.SQRT2 // the square read around the window, wide enough to turn it any way
 /** Read the square once; turned() then cuts the window out of it at any bearing without loading more. */
 export async function readArea(o) { const a = await readPlace({ ...o, width: o.width * REACH, ratio: 1, bearing: 0, nx: N, ny: N }); return { z: a.z, from: a.from } }
-export function turned(a, bearing, ratio, nx = 480, ny = 260) {
-  const b = bearing * RAD, c = Math.cos(b), s = Math.sin(b), z = new Float32Array(nx * ny); let min = Infinity, max = -Infinity, filled = 0
+export function turned(a, bearing, ratio, inside = () => true, nx = 480, ny = 260) {
+  const b = bearing * RAD, c = Math.cos(b), s = Math.sin(b), z = new Float32Array(nx * ny); let min = Infinity, max = -Infinity, filled = 0, count = 0
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const u = i / (nx - 1) - 0.5, v = (j / (ny - 1) - 0.5) * ratio
     const X = Math.min(N - 1.001, Math.max(0, ((u * c - v * s) / REACH + 0.5) * (N - 1))), Y = Math.min(N - 1.001, Math.max(0, ((u * s + v * c) / REACH + 0.5) * (N - 1)))
     const x = X | 0, y = Y | 0, fx = X - x, fy = Y - y, k = y * N + x
     const h = (a.z[k] * (1 - fx) + a.z[k + 1] * fx) * (1 - fy) + (a.z[k + N] * (1 - fx) + a.z[k + N + 1] * fx) * fy
-    z[j * nx + i] = h; if (h < min) min = h; if (h > max) max = h; if (a.from[k] === 1) filled++
+    z[j * nx + i] = h; if (!inside(i / (nx - 1), j / (ny - 1))) continue
+    count++; if (h < min) min = h; if (h > max) max = h; if (a.from[k] === 1) filled++
   }
-  return { z, nx, ny, min, max, filled: filled / z.length, usesTiles: filled > 0 }
+  return { z, nx, ny, min, max, filled: filled / count, usesTiles: filled > 0 }
 }

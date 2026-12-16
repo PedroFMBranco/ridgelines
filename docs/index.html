@@ -8,7 +8,7 @@
 </head><body>
 <main id="stage">
   <div id="map" aria-label="Map. Move it to put a place inside the frame."></div>
-  <div id="frame" aria-hidden="true"><div id="window"></div><span id="ghost"></span></div>
+  <div id="frame" aria-hidden="true"><div id="window"><svg viewBox="0 0 1660 1560" preserveAspectRatio="none"><rect width="1660" height="1560"/><circle cx="830" cy="780" r="780"/><path d="M0 780 415 61.200h830L1660 780l-415 718.800H415Z"/></svg></div><span id="ghost"></span></div>
   <div id="find"><input id="q" type="search" placeholder="Find a mountain" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Find a mountain"><ul id="hits" role="listbox" hidden></ul></div>
   <div id="info" role="status"><b id="span"></b><span id="state"></span></div>
   <div id="turn"><button id="left" aria-label="Turn the view left">&#8634;</button><button id="north"></button><button id="right" aria-label="Turn the view right">&#8635;</button></div>
@@ -35,7 +35,10 @@
         <div class="row"><label for="lines">Number</label><input id="lines" type="range" min="30" max="130" value="76"><span class="num"><input id="n-lines" type="number" min="30" max="130" aria-label="Number, exact value"></span></div>
         <div class="row"><label for="height">Height</label><input id="height" type="range" min="20" max="220" value="100"><span class="num"><input id="n-height" type="number" min="20" max="220" aria-label="Height, exact value">%</span></div>
         <div class="row"><label for="smooth">Smoothing</label><input id="smooth" type="range" min="0" max="100" value="15"><span class="num"><input id="n-smooth" type="number" min="0" max="100" aria-label="Smoothing, exact value">%</span></div>
-        <div class="row"><label for="fade">Edge fade</label><input id="fade" type="range" min="0" max="100" value="30"><span class="num"><input id="n-fade" type="number" min="0" max="100" aria-label="Edge fade, exact value">%</span></div>
+      </section>
+      <section><h2>Edges</h2>
+        <div id="edge" class="seg" role="radiogroup" aria-label="Edge shape"></div>
+        <div class="row"><label for="fade">Fade</label><input id="fade" type="range" min="0" max="100" value="30"><span class="num"><input id="n-fade" type="number" min="0" max="100" aria-label="Fade, exact value">%</span></div>
       </section>
     </div>
     <div role="tabpanel" id="colour" aria-labelledby="tab-colour" hidden>
