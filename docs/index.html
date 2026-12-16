@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ridgelines: turn any place into a poster</title>
+<meta name="description" content="Move the map until a mountain sits in the frame. The page draws its real terrain as a line poster.">
+<meta property="og:type" content="website"><meta property="og:title" content="Ridgelines: turn any place into a poster"><meta property="og:description" content="Move the map until a mountain sits in the frame. The page draws its real terrain as a line poster you can style and save."><meta property="og:url" content="https://pedrofmbranco.github.io/ridgelines/"><meta property="og:image" content="https://pedrofmbranco.github.io/ridgelines/preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23131a3a'/%3E%3Cpath d='M5 13h5l5-7 5 7h7M5 19h4l6-8 6 8h6M5 25h3l7-8 7 8h5' fill='none' stroke='%23ffe9c9' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="style.css">
+</head><body>
+<main id="stage">
+  <div id="map" aria-label="Map. Move it to put a place inside the frame."></div>
+  <div id="frame" aria-hidden="true"><div id="window"></div><span id="ghost"></span></div>
+  <div id="find"><input id="q" type="search" placeholder="Find a mountain" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Find a mountain"><ul id="hits" role="listbox" hidden></ul></div>
+  <div id="info" role="status"><b id="span"></b><span id="state"></span></div>
+  <div id="turn"><button id="left" aria-label="Turn the view left">&#8634;</button><button id="north"></button><button id="right" aria-label="Turn the view right">&#8635;</button></div>
+  <p id="legend">Tinted land: coarser terrain only</p>
+  <button id="see" class="main">See the poster</button>
+</main>
+<aside id="panel" aria-label="Poster">
+  <header id="top">
+    <button id="close" type="button">Back to the map</button>
+    <div id="sheet"><canvas id="poster" width="1080" height="1350" role="img" aria-label="Poster preview"></canvas>
+      <div id="load" role="status"><p id="doing">Loading the map</p><div id="bar"><i></i></div><button id="again" type="button" hidden>Try again</button></div>
+      <div id="corner"><button id="enlarge" type="button" title="Enlarge" aria-label="Enlarge"><svg viewBox="0 0 20 20"><path d="M12 3h5v5M17 3l-6 6M8 17H3v-5M3 17l6-6"/></svg></button><button id="tab" type="button" title="Open in a new tab" aria-label="Open in a new tab"><svg viewBox="0 0 20 20"><path d="M8 4H4v12h12v-4M11 3h6v6M17 3l-8 8"/></svg></button></div></div>
+  </header>
+  <div id="tabs" role="tablist" aria-label="Poster settings">
+    <button role="tab" id="tab-shape" aria-controls="shape" aria-selected="true" type="button">Shape</button><button role="tab" id="tab-colour" aria-controls="colour" aria-selected="false" tabindex="-1" type="button">Colour</button><button role="tab" id="tab-text" aria-controls="text" aria-selected="false" tabindex="-1" type="button">Text</button>
+  </div>
+  <form id="body" onsubmit="return false">
+    <div role="tabpanel" id="shape" aria-labelledby="tab-shape">
+      <section><h2>View</h2>
+        <div class="row"><label for="rotate">Rotation</label><input id="rotate" type="range" min="0" max="359" value="0"><span class="num"><input id="n-rotate" type="number" min="0" max="359" aria-label="Rotation, exact value">°</span></div>
+        <div class="row"><label for="tilt">Tilt</label><input id="tilt" type="range" min="15" max="80" value="60"><span class="num"><input id="n-tilt" type="number" min="15" max="80" aria-label="Tilt, exact value">°</span></div>
+      </section>
+      <section><h2>Lines <button class="reset" id="reset-shape" type="button">Reset</button></h2>
+        <div class="row"><label for="lines">Number</label><input id="lines" type="range" min="30" max="130" value="76"><span class="num"><input id="n-lines" type="number" min="30" max="130" aria-label="Number, exact value"></span></div>
+        <div class="row"><label for="height">Height</label><input id="height" type="range" min="20" max="220" value="100"><span class="num"><input id="n-height" type="number" min="20" max="220" aria-label="Height, exact value">%</span></div>
+        <div class="row"><label for="smooth">Smoothing</label><input id="smooth" type="range" min="0" max="100" value="15"><span class="num"><input id="n-smooth" type="number" min="0" max="100" aria-label="Smoothing, exact value">%</span></div>
+        <div class="row"><label for="fade">Edge fade</label><input id="fade" type="range" min="0" max="100" value="30"><span class="num"><input id="n-fade" type="number" min="0" max="100" aria-label="Edge fade, exact value">%</span></div>
+      </section>
+    </div>
+    <div role="tabpanel" id="colour" aria-labelledby="tab-colour" hidden>
+      <section><h2>Styles</h2><div id="presets"></div></section>
+      <section id="line-fill" data-name="Lines"><h2>Lines</h2></section>
+      <section id="back-fill" data-name="Background"><h2>Background</h2></section>
+    </div>
+    <div role="tabpanel" id="text" aria-labelledby="tab-text" hidden>
+      <div id="pick" class="seg" role="radiogroup" aria-label="Text to edit"></div>
+      <div id="words">
+        <div data-for="title"><input id="title" type="text" maxlength="28" autocomplete="off" aria-label="Title" placeholder="Title"></div>
+        <div data-for="subtitle"><input id="subtitle" type="text" maxlength="48" autocomplete="off" aria-label="Subtitle" placeholder="Add a subtitle"></div>
+        <div data-for="facts" id="facts"></div>
+        <p data-for="credit" id="owed"></p>
+      </div>
+      <label id="shown" class="switch"><span>Show on the poster</span><input type="checkbox" role="switch"></label>
+      <div class="row"><label for="size">Size</label><input id="size" type="range"><span class="num"><input id="n-size" type="number" aria-label="Size, exact value"></span></div>
+      <div class="row ink"><label for="ink">Colour</label><input id="ink" type="color"></div>
+      <section><h2>Font <button class="reset" id="all" type="button">Use for all text</button></h2>
+      <div id="fonts" role="radiogroup" aria-label="Font"></div>
+      </section>
+    </div>
+    <p id="credit">Terrain: GEM-15, this dataset is produced by Google (CC BY 4.0). Holes filled from <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> (<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">sources</a>). Mountains: Natural Earth. <a href="https://github.com/PedroFMBranco/ridgelines">Code</a></p>
+  </form>
+  <footer id="foot"><button id="png" class="main" type="button">Save PNG</button><button id="svg" class="main" type="button">Save SVG</button><button id="link" type="button">Copy link</button></footer>
+</aside>
+<dialog id="big" aria-label="Poster, enlarged"><div id="view"><canvas id="full"></canvas></div><div id="tools"><button id="actual" type="button">Zoom in</button><button id="tab2" type="button">Open in a new tab</button><button id="shut" type="button" class="main">Close</button></div></dialog>
+<script src="vendor/geotiff.js"></script><script type="module" src="app.js"></script>
+<script>
+// Cloudflare Web Analytics, no cookies. Only on the live site, so local testing isn't counted.
+if (location.hostname === 'ridgelines.coldlabs.app') { const s = document.createElement('script'); s.type = 'module'; s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.setAttribute('data-cf-beacon', '{"token": "73b263d3c3b14c86a9188be91d0d4ef9"}'); document.body.append(s) }
+</script>
+</body></html>
