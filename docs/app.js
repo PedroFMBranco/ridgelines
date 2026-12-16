@@ -50,10 +50,10 @@ function topPeak(p) { // best-known mountain inside the window
     if (Math.abs(r) < p.km * 480 && Math.abs(f) < p.km * 480 * RATIO && (!best || k[4] < best[4] || (k[4] === best[4] && k[3] > best[3]))) best = k }
   return best
 }
-function facts(p) {
+function facts(p, blank) {
   const s = style.show, f = []
   if (s.coords) f.push(`${deg(p.lat, 'N', 'S')}  ${deg(p.lon, 'E', 'W')}`)
-  if (s.top && terrain) f.push(`up to ${Math.round(terrain.max).toLocaleString('en')} m`)
+  if (s.top && terrain && !blank) f.push(`up to ${Math.round(terrain.max).toLocaleString('en')} m`)
   if (s.width) f.push(`${Math.round(p.km)} km wide`)
   if (s.looking) f.push('looking ' + compass[Math.round(p.bearing / 45) % 8])
   if (s.tilt) f.push(`tilted ${$('tilt').value}°`)
@@ -64,7 +64,7 @@ const opts = (p = terrain.place) => ({ ...Object.fromEntries(SLIDERS.map((id) =>
 function sharpen() { const c = $('poster'), w = Math.min(1600, Math.round(c.clientWidth * devicePixelRatio) * 2); if (w && c.width !== w) { c.width = w; c.height = w * 1.25 } }
 const paint = (p = 1) => { sharpen(); if (terrain) drawPoster($('poster'), terrain, opts(), p) }
 let queued = false
-const repaint = () => { cancelAnimationFrame(anim); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint() }) } }
+const repaint = () => { cancelAnimationFrame(anim); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const p = place(); area && !same(p) ? sheet(p) : paint() }) } }
 // The same spot at the same zoom: a turn needs no new terrain.
 const same = (p) => Math.abs(p.width / area.width - 1) < 1e-4 && Math.hypot(p.lon - area.lon, p.lat - area.lat) < (area.width * 360) / 2000
 function busy(text, share) { const s = $('sheet').classList; s.add('busy'); s.remove('fail'); s.toggle('wait', share === undefined); $('doing').textContent = text; $('again').hidden = true; $('bar').firstElementChild.style.width = share === undefined ? '' : Math.round(share * 100) + '%'; $('see').textContent = 'Reading the terrain' }
@@ -75,13 +75,20 @@ function ready(on) { for (const id of ['png', 'svg', 'link', 'see', 'enlarge', '
 const fillBar = (e) => e.style.setProperty('--p', ((e.value - e.min) / (e.max - e.min)) * 100 + '%')
 function values() { for (const id of ['rotate', ...SLIDERS]) { fillBar($(id)); if (document.activeElement !== $('n-' + id)) $('n-' + id).value = $(id).value } }
 
+// Typed words stay while you adjust the frame, not when you leave for somewhere else.
+const near = (p) => Math.hypot((p.lon - ownAt[0]) * Math.cos((p.lat * Math.PI) / 180), p.lat - ownAt[1]) * 111 <= p.km * 1.5
+const nameAt = (p) => (p.km > MAX * 1.02 ? '' : own && near(p) ? $('title').value : topPeak(p)?.[0] ?? '')
+// On the way to a new place, the preview is an empty sheet with that place's name and coordinates.
+let blank = false
+function sheet(p) { if (blank) return; blank = true; requestAnimationFrame(() => { blank = false; if (!area || same(p = place())) return; if (!own) $('title').value = nameAt(p); cancelAnimationFrame(anim); sharpen(); drawPoster($('poster'), null, { ...opts(p), title: nameAt(p), subtitle: near(p) ? $('subtitle').value : '', facts: p.km > MAX * 1.02 ? '' : facts(p, true) }) }) }
+
 function moved() {
   const p = place(); $('span').textContent = p.km < 10 ? p.km.toFixed(1) + ' km wide' : Math.round(p.km).toLocaleString('en') + ' km wide'
   $('north').textContent = 'Looking ' + compass[Math.round(p.bearing / 45) % 8].replace('north', 'N').replace('south', 'S').replace('east', 'E').replace('west', 'W').replace('-', '')
-  $('rotate').value = Math.round(p.bearing) % 360; values(); $('ghost').textContent = $('title').value
+  $('rotate').value = Math.round(p.bearing) % 360; values(); $('ghost').textContent = area && !same(p) ? nameAt(p) : $('title').value
   if (!area) return
   if (same(p)) { if (p.bearing !== terrain.place.bearing) { cut(p); repaint() } }
-  else if (!job) { ready(false); busy('Waiting for the map to stop') }
+  else { sheet(p); if (!job) { ready(false); busy('Waiting for the map to stop') } }
 }
 function cut(p) { terrain = Object.assign(turned(area, p.bearing, RATIO, style.edge === 'square' ? undefined : (u, v) => within(style.edge, u, v) > 0), { place: { ...p, lon: area.lon, lat: area.lat } }) }
 function tell() { const f = Math.round(terrain.filled * 100), flat = terrain.max - terrain.min < 1; say(flat ? 'Nothing but water or flat ground here' : f > 98 ? 'Coarser terrain here' : f > 2 ? `${f}% filled with coarser terrain` : '15 m terrain', flat) }
@@ -99,9 +106,8 @@ async function load() {
     rest(); ready(true); tell(); moved(); look.thumbs(terrain, opts); if (same(place())) { hash(); show() }
   } catch (e) { if (me !== job || e.name === 'AbortError') return; job = null; console.warn(e); rest('The terrain did not load.'); $('again').hidden = false; say('The terrain did not load', true) }
 }
-// Typed words stay while you adjust the frame, not when you leave for somewhere else.
 function name(p) {
-  if (Math.hypot((p.lon - ownAt[0]) * Math.cos((p.lat * Math.PI) / 180), p.lat - ownAt[1]) * 111 > p.km * 1.5) { own = false; ownAt = [p.lon, p.lat]; $('subtitle').value = '' }
+  if (!near(p)) { own = false; ownAt = [p.lon, p.lat]; $('subtitle').value = '' }
   if (!own) $('title').value = topPeak(p)?.[0] ?? ''
   $('ghost').textContent = $('title').value
 }
