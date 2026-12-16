@@ -104,7 +104,8 @@ async function load() {
     if (me !== job) return
     job = null; area = Object.assign(a, { lon: p.lon, lat: p.lat, width: p.width }); cut({ ...p, bearing: place().bearing }); name(p)
     rest(); ready(true); tell(); moved(); look.thumbs(terrain, opts); if (same(place())) { hash(); show() }
-  } catch (e) { if (me !== job || e.name === 'AbortError') return; job = null; console.warn(e); rest('The terrain did not load.'); $('again').hidden = false; say('The terrain did not load', true) }
+    if (document.body.classList.contains('full') && !$('big').open) { document.title = ($('title').value || 'Poster') + ' | Ridgelines'; zoomed = false; $('big').showModal(); document.activeElement?.blur(); enlarge() }
+  } catch (e) { if (me !== job || e.name === 'AbortError') return; job = null; document.body.classList.remove('full'); console.warn(e); rest('The terrain did not load.'); $('again').hidden = false; say('The terrain did not load', true) }
 }
 function name(p) {
   if (!near(p)) { own = false; ownAt = [p.lon, p.lat]; $('subtitle').value = '' }
@@ -152,14 +153,15 @@ const keep = (blob, ext) => { const a = document.createElement('a'); a.href = UR
 const picture = async (w) => { await fontsReady(style, $('title').value + $('subtitle').value); const c = document.createElement('canvas'); c.width = w; c.height = w * 1.25; drawPoster(c, terrain, opts()); return new Promise((ok) => c.toBlob(ok, 'image/png')) }
 $('png').onclick = async () => keep(await picture(3200), 'png')
 $('svg').onclick = async () => { await fontsReady(style, $('title').value + $('subtitle').value); keep(new Blob([await posterSvg(terrain, opts())], { type: 'image/svg+xml' }), 'svg') }
-// The tab opens with the click, then gets the picture, so pop-up blockers leave it alone.
-$('tab').onclick = $('tab2').onclick = async () => { const w = window.open('', '_blank'); if (!w) return; w.document.title = 'Drawing the poster'; w.location = URL.createObjectURL(await picture(3200)) }
+// A real address, so the poster can be reloaded and shared from its own tab.
+$('tab').onclick = $('tab2').onclick = () => { hash(); window.open(viewUrl('full'), '_blank', 'noopener') }
 
 // Main view: the map, or the poster with the map small in the panel. The map itself never moves or resizes, so the frame stays exact.
 const mini = $('mini').firstElementChild, wide = matchMedia('(min-width:1001px)')
 let posterFirst = false
-// ?view=poster opens on the poster: in the main area on a wide window, as its own screen on a phone.
-function keepView(poster) { const u = new URL(location.href); poster ? u.searchParams.set('view', 'poster') : u.searchParams.delete('view'); history.replaceState(null, '', u) }
+// ?view=poster opens on the poster: in the main area on a wide window, as its own screen on a phone. ?view=full shows nothing but the poster.
+function viewUrl(view) { const u = new URL(location.href); view ? u.searchParams.set('view', view) : u.searchParams.delete('view'); return u }
+const keepView = (poster) => history.replaceState(null, '', viewUrl(poster ? 'poster' : ''))
 function tiny() { // copies the part of the map around the frame; only works while the map is drawing
   if (!posterFirst) return
   const c = map.getCanvas(), q = c.width / c.clientWidth, m = c.getBoundingClientRect(), f = $('frame').getBoundingClientRect(), w = $('window').getBoundingClientRect(), d = devicePixelRatio
@@ -192,11 +194,16 @@ function enlarge() { // fits the screen, or twice that when zoomed in
   full.height = Math.round(h * d); full.width = Math.round(h * 0.8 * d); full.style.height = h + 'px'; full.style.width = h * 0.8 + 'px'; view.classList.toggle('in', zoomed); $('actual').textContent = zoomed ? 'Zoom out' : 'Zoom in'; drawPoster(full, terrain, opts())
 }
 function zoom(x = 0.5, y = 0.5) { zoomed = !zoomed; enlarge(); if (zoomed) view.scrollTo(view.scrollWidth * x - innerWidth / 2, view.scrollHeight * y - innerHeight / 2) }
-$('enlarge').onclick = $('poster').onclick = () => { if (!terrain || $('enlarge').disabled) return; zoomed = false; $('big').showModal(); enlarge() }
+$('enlarge').onclick = $('poster').onclick = () => { if (!terrain || $('enlarge').disabled) return; zoomed = false; $('big').showModal(); document.activeElement?.blur(); enlarge() }
 full.onclick = (e) => { const r = full.getBoundingClientRect(); zoom((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height) }
+// Leaving the poster's own tab, with Edit or Escape, opens the editor on it.
+$('big').addEventListener('close', () => { if (!document.body.classList.contains('full')) return; document.body.classList.remove('full'); document.title = 'Ridgelines: turn any place into a poster'; wide.matches ? mainView(true) : $('panel').classList.add('open'); keepView(true) })
+$('edit').onclick = () => $('big').close()
 $('actual').onclick = () => zoom(); $('shut').onclick = () => $('big').close(); addEventListener('resize', () => $('big').open && enlarge())
-view.onclick = (e) => { if (e.target === view) $('big').close() }
+view.onclick = (e) => { if (e.target === view && !document.body.classList.contains('full')) $('big').close() }
 $('link').onclick = async () => { hash(); try { await navigator.clipboard.writeText(location.href); $('link').textContent = 'Copied' } catch { $('link').textContent = 'Copy it from the address bar' } setTimeout(() => ($('link').textContent = 'Copy link'), 2000) }
 $('see').onclick = () => { $('panel').classList.add('open'); keepView(true); show(); $('close').focus() }; $('close').onclick = () => { $('panel').classList.remove('open'); keepView(false); $('see').focus() }
-if (new URLSearchParams(location.search).get('view') === 'poster') wide.matches ? mainView(true) : $('panel').classList.add('open')
+const view0 = new URLSearchParams(location.search).get('view')
+if (view0 === 'full') document.body.classList.add('full')
+if (view0 === 'poster') wide.matches ? mainView(true) : $('panel').classList.add('open')
 moved(); ready(false); busy('Loading the map'); drawPoster($('poster'), null, { ...opts(place()), title: '', subtitle: '', facts: '' }); fontsReady(style).then(repaint); window.app = { map, get terrain() { return terrain } }
