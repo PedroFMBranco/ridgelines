@@ -3,6 +3,7 @@ import { readArea, turned, metresPerMerc, TILES } from './terrain.js'
 import { drawPoster, posterSvg, creditFor, within, AREA } from './poster.js'
 import { clean, fontsReady } from './style.js'
 import { lookControls, tabs } from './controls.js'
+import { pack, unpack } from './link.js'
 const $ = (id) => document.getElementById(id), maplibregl = maplibre.default?.Map ? maplibre.default : maplibre
 const RATIO = (AREA.y1 - AREA.y0) / (AREA.x1 - AREA.x0), MIN = 6, MAX = 160 // km across the frame's window
 const json = (f) => fetch('data/' + f).then((r) => r.json())
@@ -11,15 +12,22 @@ const cells = new Set(cellList.map((c) => c.join())), has = (a, b) => cells.has(
 const plain = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 peaks.forEach((p) => (p.key = plain(p[0] + ' ' + p[5])))
 
-// #lat,lon,km,bearing,tilt,lines,height,smoothing,fade,{title, subtitle, style}
-const SLIDERS = ['tilt', 'lines', 'height', 'smooth', 'fade'], PLAIN = JSON.stringify(clean()), start = { lat: 35.3606, lon: 138.7274, km: 34, bearing: 0, title: null }
+// Links are packed by link.js. The longer readable form still works: #lat,lon,km,bearing,tilt,lines,height,smoothing,fade,{title, subtitle, style}
+const SLIDERS = ['tilt', 'lines', 'height', 'smooth', 'fade'], start = { lat: 35.3606, lon: 138.7274, km: 34, bearing: 0, title: null }
 let style = clean()
-{ const h = location.hash.slice(1).split(','), n = h.slice(0, 9).map(Number)
-  if (h.length >= 9 && n.every(Number.isFinite) && Math.abs(n[0]) <= 85) {
-    Object.assign(start, { lat: n[0], lon: n[1], km: Math.max(MIN, Math.min(MAX, n[2])), bearing: n[3] })
-    SLIDERS.forEach((id, i) => ($(id).value = n[4 + i])) // the slider keeps it in range
-    if (h[9]) try { const e = JSON.parse(decodeURIComponent(h.slice(9).join(','))); if (typeof e.t === 'string') start.title = e.t.slice(0, 28); if (typeof e.u === 'string') $('subtitle').value = e.u.slice(0, 48); style = clean(e.s) } catch {}
-  } }
+{
+  const put = (s) => {
+    if (![s.lat, s.lon, s.km, s.bearing].every(Number.isFinite) || Math.abs(s.lat) > 85) return
+    Object.assign(start, { lat: s.lat, lon: s.lon, km: Math.max(MIN, Math.min(MAX, s.km)), bearing: s.bearing })
+    for (const id of SLIDERS) if (Number.isFinite(s[id])) $(id).value = s[id] // the slider keeps it in range
+    if (typeof s.title === 'string') start.title = s.title.slice(0, 28)
+    if (typeof s.subtitle === 'string') $('subtitle').value = s.subtitle.slice(0, 48)
+    style = clean(s.style)
+  }
+  const text = location.hash.slice(1), short = unpack(text), h = text.split(',')
+  if (short) put(short)
+  else if (h.length >= 9) { const n = h.slice(0, 9).map(Number); let e = {}; try { e = JSON.parse(decodeURIComponent(h.slice(9).join(','))) ?? {} } catch {} put({ lat: n[0], lon: n[1], km: n[2], bearing: n[3], ...Object.fromEntries(SLIDERS.map((id, i) => [id, n[4 + i]])), title: e.t, subtitle: e.u, style: e.s }) }
+}
 let area = null, terrain = null, own = start.title !== null, ownAt = [start.lon, start.lat], job = null, timer, anim
 if (own) $('title').value = start.title
 
@@ -113,9 +121,14 @@ function name(p) {
   $('ghost').textContent = $('title').value
 }
 function hash() {
-  const p = terrain.place, e = {}; if (own) e.t = $('title').value; if ($('subtitle').value) e.u = $('subtitle').value; if (JSON.stringify(style) !== PLAIN) e.s = style
-  history.replaceState(null, '', '#' + [p.lat.toFixed(4), p.lon.toFixed(4), p.km.toFixed(1), Math.round(p.bearing), ...SLIDERS.map((id) => $(id).value), ...(Object.keys(e).length ? [encodeURIComponent(JSON.stringify(e))] : [])].join(','))
+  const p = terrain.place, s = { lat: p.lat, lon: p.lon, km: p.km, bearing: Math.round(p.bearing) % 360, title: own ? $('title').value : null, subtitle: $('subtitle').value, style }
+  for (const id of SLIDERS) s[id] = +$(id).value
+  history.replaceState(null, '', '#' + pack(s))
 }
+// MapLibre misses a mouse release outside the map, for example over the panel, and keeps dragging. Hand it over.
+let held = false
+map.getCanvasContainer().addEventListener('mousedown', () => { held = true }, true)
+document.addEventListener('mouseup', (e) => { if (held && !map.getCanvasContainer().contains(e.target)) map.getCanvas().dispatchEvent(new MouseEvent('mouseup', e)); held = false }, true)
 map.on('move', moved); map.on('moveend', () => { clearTimeout(timer); timer = setTimeout(load, 350) })
 // A new window size changes the frame's size on screen, so zoom to keep the same ground inside it.
 new ResizeObserver(() => { if (area && same({ ...place(), width: area.width })) map.jumpTo({ zoom: Math.log2(win() / (512 * area.width)) }); clearTimeout(timer); timer = setTimeout(load, 350) }).observe($('stage'))

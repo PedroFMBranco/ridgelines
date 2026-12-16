@@ -9,7 +9,7 @@ Turn any place on Earth into a line poster. Move the map until a mountain sits i
 ## What you can do
 
 - **Frame a place.** The frame stays still and the map moves under it. Zoom to choose a width from 6 to 160 km, or search 634 mountains by name.
-- **Switch the main view.** Work on the map, or make the poster large and keep the map small beside the controls. Add `?view=poster` before the `#` in a link to open it that way. `?view=full` shows only the poster.
+- **Switch the main view.** Work on the map, or make the poster large and keep the map small beside the controls. Add `?view=poster` before the `#` in a link to open it that way. `?view=full` shows only the poster. To write a link by hand, use `#lat,lon,km,rotation,tilt,lines,height,smoothing,fade`, for example `#35.36,138.73,34,0,60,76,100,15,30`.
 - **Choose the view.** Rotation, tilt, number of lines, height and smoothing. The edges can be a square, a circle or a hexagon, and fade out.
 - **Style it.** Eight starting styles, your own colours or gradients (with a position for each colour), and lines coloured by altitude. Each text block has its own font, size and colour.
 - **Keep it.** Save a 3200 x 4000 PNG or an SVG, or copy a link that reopens the same poster.
@@ -24,7 +24,7 @@ There is no server. The browser reads the terrain straight from public files.
 2. GEM-15 has holes on steep ground, and no files for most of China and Russia. The page fills those from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), which are coarser but cover the world, and shifts them to meet the GEM-15 heights around the hole. Land with only coarser data is tinted on the map.
 3. Each line is a slice across the frame, drawn from back to front. Each one hides what is behind it.
 
-`docs/terrain.js` reads and joins the terrain, `docs/poster.js` draws it, `docs/style.js` holds the styles, and `docs/controls.js` and `docs/app.js` are the page.
+`docs/terrain.js` reads and joins the terrain, `docs/poster.js` draws it, `docs/style.js` holds the styles, `docs/link.js` packs the links, and `docs/controls.js` and `docs/app.js` are the page.
 
 ## Run it
 
