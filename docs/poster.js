@@ -1,4 +1,5 @@
 import { FONTS, places } from './style.js'
+import { fastLines } from './fast.js'
 // Drawn on a 2160 x 2700 sheet. The lines fill x 250-1910; the ground is 1560 deep when seen from straight above.
 export const AREA = { x0: 250, x1: 1910, y0: 620, y1: 2180 }
 const W = 2160, H = 2700, TOP = 170
@@ -52,7 +53,7 @@ function shape(t, o, bottom) {
     }
     // For a cut shape each line fades on its own: alpha at 17 places along it.
     const veil = cut && o.fade ? Array.from({ length: 17 }, (_, k) => [k / 16, F.of(far[Math.round(a + ((b - a) * k) / 16)])]) : null
-    rows.push({ a, b, veil, seen: cut ? 1 : F.at(v0), d: (deep * i) / (L - 1), h, top: h.reduce((a, b) => Math.max(a, b), 0) })
+    rows.push({ a, b, v: v0, veil, seen: cut ? 1 : F.at(v0), d: (deep * i) / (L - 1), h, top: h.reduce((a, b) => Math.max(a, b), 0) })
   }
   // Flat places stay flat: full height needs relief of at least 2% of the width. Nothing may leave the sheet.
   let amp = ((o.height / 100) * 430 * rise) / Math.max(max - min, o.km * 20)
@@ -77,13 +78,28 @@ const across = [AREA.x0, 0, AREA.x1, 0], spanOf = (R, nx) => [R.a, R.b].map((i) 
 // Height above the baseline is altitude, so a vertical gradient that starts at each line's own baseline colours by altitude.
 const climb = (R, s, grow = 1) => [0, R.y, 0, R.y - Math.max(0.5, s.reach * grow)]
 
-export function drawPoster(canvas, t, o, p = 1) {
+// The paper and lines of drawPoster by WebGL. Null when the browser has none.
+function quick(canvas, t, o, p, bottom) {
+  const s = shape(t, o, bottom), F = fadeOf(o.fade), { back, lines, edge } = o.style, cut = edge !== 'square', last = s.nx - 1, rows = [], stops = (f) => (f.fill === 'solid' || f.stops.length < 2 ? [[0, f.stops[0]]] : f.stops.map((c, i) => [places(f)[i], c]))
+  const sides = Float32Array.from({ length: s.nx }, (_, i) => F.at(i / last))
+  for (let i = 0; i < s.rows.length; i++) {
+    const k = Math.max(0, Math.min(1, (p * (o.lines + 26) - i) / 26)); if (!k) break
+    const R = s.rows[i], grow = 1 - (1 - k) ** 3, all = Math.min(1, k * 4) * R.seen
+    rows.push({ a: R.a, b: R.b, y: R.y, h: R.h, grow, reach: Math.max(0.5, s.reach * grow), alpha: cut ? (x) => all * F.of(within(edge, x / last, R.v)) : (x) => all * sides[x] })
+  }
+  return fastLines({ w: canvas.width, h: canvas.height, W, H, x0: AREA.x0, dx: (AREA.x1 - AREA.x0) / last, nx: s.nx, rows, stroke: s.stroke, curved: o.smooth > 0, back: BACK[back.fill] ?? BACK.down, round: back.fill === 'centre', paper: stops(back), ink: stops(lines), inkLine: lines.fill === 'depth' ? [0, s.y0, 0, s.y1] : across, climbs: lines.fill === 'altitude' })
+}
+
+/** live: for a picture that is about to change again. Quicker, and the same to the eye. */
+export function drawPoster(canvas, t, o, p = 1, live = false) {
   const g = canvas.getContext('2d'), { back, lines } = o.style, L = layout(g, o)
   const blend = (f, [a, b, c, d], round) => { const q = round ? g.createRadialGradient(a, b, c, a, b, d) : g.createLinearGradient(a, b, c, d); const at = places(f); f.stops.forEach((s, i) => q.addColorStop(at[i], s)); return q }
   const plain = (f) => f.fill === 'solid' || f.stops.length < 2
   g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); g.globalAlpha = 1; g.lineJoin = g.lineCap = 'round'
   const sheet = plain(back) ? back.stops[0] : blend(back, BACK[back.fill], back.fill === 'centre'); g.fillStyle = sheet; g.fillRect(0, 0, W, H)
-  if (t) {
+  const done = t && live && quick(canvas, t, o, p, L.bottom)
+  if (done) g.drawImage(done, 0, 0, W, H)
+  else if (t) {
     // The lines get their own layer: each one clears what is behind it, then the whole layer fades at the sides.
     const layer = document.createElement('canvas'), page = g, strip = document.createElement('canvas'); strip.width = layer.width = canvas.width; strip.height = layer.height = canvas.height
     const s = shape(t, o, L.bottom); { const g = layer.getContext('2d'); g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); g.lineJoin = g.lineCap = 'round'; g.lineWidth = s.stroke

@@ -23,7 +23,7 @@ export function lookControls({ edged, credit, get, set, changed, fillBar }) {
   redraw.push(() => pressed.forEach((f) => f()))
   // The thumbnails show the place in the frame, with fewer lines so they read at this size.
   let shown = null
-  const thumbs = (t, opts) => { if (!t || $('colour').hidden || t.z === shown) return; shown = t.z; const o = opts(); for (const [name, c] of cards) { const style = preset(name); style.edge = get().edge; for (const k in style.show) style.show[k] = false; drawPoster(c, t, { ...o, style, lines: 20, smooth: 40, fade: 0, facts: '' }) } }
+  const thumbs = (t, opts) => { if (!t || $('colour').hidden || t.z === shown) return; shown = t.z; const o = opts(); for (const [name, c] of cards) { const style = preset(name); style.edge = get().edge; for (const k in style.show) style.show[k] = false; drawPoster(c, t, { ...o, style, lines: 20, smooth: 40, fade: 0, facts: '' }, 1, true) } }
 
   for (const v in EDGES) $('edge').append(radio('edge', v, EDGES[v], () => { get().edge = v; edged(); shown = null; changed() }))
   redraw.push(() => ($('edge').querySelector(`[value=${get().edge}]`).checked = true))

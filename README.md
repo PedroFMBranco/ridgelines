@@ -24,7 +24,7 @@ There is no server. The browser reads the terrain straight from public files.
 2. GEM-15 has holes on steep ground, and no files for most of China and Russia. The page fills those from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), which are coarser but cover the world, and shifts them to meet the GEM-15 heights around the hole. Land with only coarser data is tinted on the map.
 3. Each line is a slice across the frame, drawn from back to front. Each one hides what is behind it.
 
-`docs/terrain.js` reads and joins the terrain, `docs/poster.js` draws it, `docs/style.js` holds the styles, `docs/link.js` packs the links, and `docs/controls.js` and `docs/app.js` are the page.
+`docs/terrain.js` reads and joins the terrain, `docs/poster.js` draws it, `docs/fast.js` draws the on-screen preview with WebGL, `docs/style.js` holds the styles, `docs/link.js` packs the links, and `docs/controls.js` and `docs/app.js` are the page.
 
 ## Run it
 

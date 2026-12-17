@@ -20,12 +20,12 @@ python3 -m http.server -d docs
 ```
 
 3. Keep the pull request to one change. Try it on a wide window and on a phone-sized one.
-4. If you change how posters are drawn, save the same poster as PNG and as SVG and check that they match. `docs/poster.js` draws both.
+4. If you change how posters are drawn, save the same poster as PNG and as SVG and check that they match. `docs/poster.js` draws both. The preview has its own WebGL drawing in `docs/fast.js`, so check that it matches too.
 5. If you change the terrain code, try a place on the edge of a 1-degree cell (such as 32.65° S, 70.01° W), one with big holes (Everest) and one with no GEM-15 data (Svalbard).
 6. Write each commit subject as `type(scope): summary`, for example `fix: keep the title while the map moves`.
 7. Say in the pull request what changed and why. A before and after picture helps.
 
-Where things are: `docs/terrain.js` reads the terrain, `docs/poster.js` draws, `docs/style.js` holds styles and fonts, `docs/controls.js` builds the colour and text controls, and `docs/app.js` ties the page together. `scripts/prepare.py` rebuilds the mountain list and the map tint. The libraries in `docs/vendor` are unmodified copies.
+Where things are: `docs/terrain.js` reads the terrain, `docs/poster.js` draws, `docs/fast.js` draws the preview, `docs/style.js` holds styles and fonts, `docs/controls.js` builds the colour and text controls, and `docs/app.js` ties the page together. `scripts/prepare.py` rebuilds the mountain list and the map tint. The libraries in `docs/vendor` are unmodified copies.
 
 By contributing, you agree that your work is released under this repository's license (MIT, see [LICENSE](LICENSE)).
 

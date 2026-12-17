@@ -33,7 +33,7 @@ if (own) $('title').value = start.title
 
 const win = () => $('window').getBoundingClientRect().width
 const zoomFor = (km, lat) => Math.log2(win() / (((km * 1000) / metresPerMerc(lat)) * 512))
-const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/dark', center: [start.lon, start.lat], zoom: zoomFor(start.km, start.lat), bearing: start.bearing, pitchWithRotate: false, maxPitch: 0, renderWorldCopies: true, attributionControl: { compact: true } })
+const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/dark', center: [start.lon, start.lat], zoom: zoomFor(start.km, start.lat), bearing: start.bearing, pitchWithRotate: false, maxPitch: 0, pixelRatio: Math.min(devicePixelRatio, 2), renderWorldCopies: true, attributionControl: { compact: true } })
 map.touchZoomRotate.enableRotation(); map.touchPitch?.disable()
 const place = () => { const c = map.getCenter().wrap(), width = win() / (512 * 2 ** map.getZoom()); return { lon: c.lng, lat: c.lat, width, km: (width * metresPerMerc(c.lat)) / 1000, bearing: (map.getBearing() + 360) % 360 } }
 
@@ -70,7 +70,9 @@ function facts(p, blank) {
 const opts = (p = terrain.place) => ({ ...Object.fromEntries(SLIDERS.map((id) => [id, +$(id).value])), style, km: p.km, title: $('title').value, subtitle: $('subtitle').value, facts: facts(p), tiles: terrain?.usesTiles })
 // Drawn at twice its size on screen: shrinking a larger picture makes false patterns in fine lines.
 function sharpen() { const c = $('poster'), w = Math.min(2000, Math.round(c.clientWidth * devicePixelRatio) * 2); if (w && c.width !== w) { c.width = w; c.height = w * 1.25 } }
-const paint = (p = 1) => { sharpen(); if (terrain) drawPoster($('poster'), terrain, opts(), p) }
+const paint = (p = 1) => { sharpen(); if (terrain && seen()) drawPoster($('poster'), terrain, opts(), p, true) }
+// On a phone the poster is hidden behind the map until asked for, so nothing is drawn until then.
+const seen = () => wide.matches || $('panel').classList.contains('open')
 let queued = false
 const repaint = () => { cancelAnimationFrame(anim); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const p = place(); area && !same(p) ? sheet(p) : paint() }) } }
 // The same spot at the same zoom: a turn needs no new terrain.
@@ -88,7 +90,7 @@ const near = (p) => Math.hypot((p.lon - ownAt[0]) * Math.cos((p.lat * Math.PI) /
 const nameAt = (p) => (p.km > MAX * 1.02 ? '' : own && near(p) ? $('title').value : topPeak(p)?.[0] ?? '')
 // On the way to a new place, the preview is an empty sheet with that place's name and coordinates.
 let blank = false
-function sheet(p) { if (blank) return; blank = true; requestAnimationFrame(() => { blank = false; if (!area || same(p = place())) return; if (!own) $('title').value = nameAt(p); cancelAnimationFrame(anim); sharpen(); drawPoster($('poster'), null, { ...opts(p), title: nameAt(p), subtitle: near(p) ? $('subtitle').value : '', facts: p.km > MAX * 1.02 ? '' : facts(p, true) }) }) }
+function sheet(p) { if (blank) return; blank = true; requestAnimationFrame(() => { blank = false; if (!area || same(p = place())) return; if (!own) $('title').value = nameAt(p); if (!seen()) return; cancelAnimationFrame(anim); sharpen(); drawPoster($('poster'), null, { ...opts(p), title: nameAt(p), subtitle: near(p) ? $('subtitle').value : '', facts: p.km > MAX * 1.02 ? '' : facts(p, true) }) }) }
 
 function moved() {
   const p = place(); $('span').textContent = p.km < 10 ? p.km.toFixed(1) + ' km wide' : Math.round(p.km).toLocaleString('en') + ' km wide'
@@ -210,7 +212,7 @@ function zoom(x = 0.5, y = 0.5) { zoomed = !zoomed; enlarge(); if (zoomed) view.
 $('enlarge').onclick = $('poster').onclick = () => { if (!terrain || $('enlarge').disabled) return; zoomed = false; $('big').showModal(); document.activeElement?.blur(); enlarge() }
 full.onclick = (e) => { const r = full.getBoundingClientRect(); zoom((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height) }
 // Leaving the poster's own tab, with Edit or Escape, opens the editor on it.
-$('big').addEventListener('close', () => { if (!document.body.classList.contains('full')) return; document.body.classList.remove('full'); document.title = 'Ridgelines: turn any place into a poster'; wide.matches ? mainView(true) : $('panel').classList.add('open'); keepView(true) })
+$('big').addEventListener('close', () => { if (!document.body.classList.contains('full')) return; document.body.classList.remove('full'); document.title = 'Ridgelines: turn any place into a poster'; if (wide.matches) mainView(true); else { $('panel').classList.add('open'); repaint() } keepView(true) })
 $('edit').onclick = () => $('big').close()
 $('actual').onclick = () => zoom(); $('shut').onclick = () => $('big').close(); addEventListener('resize', () => $('big').open && enlarge())
 view.onclick = (e) => { if (e.target === view && !document.body.classList.contains('full')) $('big').close() }
